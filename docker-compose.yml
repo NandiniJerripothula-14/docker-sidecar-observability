@@ -1,0 +1,205 @@
+services:
+  log-aggregator:
+    build: ./log-aggregator
+    container_name: log-aggregator
+    environment:
+      - PORT=8080
+    ports:
+      - "${LOG_AGGREGATOR_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  user-service:
+    build: ./user-service
+    container_name: user-service
+    environment:
+      - SERVICE_NAME=user-service
+      - PORT=3001
+      - LOG_FILE_PATH=/var/log/app/app.log
+    ports:
+      - "${USER_SERVICE_PORT:-3001}:3001"
+    volumes:
+      - user_service_logs:/var/log/app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3001/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  user-logging-sidecar:
+    build: ./logging-sidecar
+    container_name: user-logging-sidecar
+    environment:
+      - SERVICE_NAME=user-service
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - LOG_FILE_PATH=/var/log/app/app.log
+      - LOG_AGGREGATOR_URL=${LOG_AGGREGATOR_URL:-http://log-aggregator:8080/logs}
+      - HEALTH_PORT=9200
+    volumes:
+      - user_service_logs:/var/log/app:ro
+    depends_on:
+      user-service:
+        condition: service_healthy
+      log-aggregator:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9200/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  user-metrics-sidecar:
+    build: ./metrics-sidecar
+    container_name: user-metrics-sidecar
+    environment:
+      - SERVICE_NAME=user-service
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - APP_METRICS_URL=http://user-service:3001/metrics
+      - SCRAPE_INTERVAL_SECONDS=${SCRAPE_INTERVAL_SECONDS:-15}
+      - PORT=9100
+    ports:
+      - "${USER_METRICS_SIDECAR_PORT:-9101}:9100"
+    depends_on:
+      user-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9100/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  product-service:
+    build: ./product-service
+    container_name: product-service
+    environment:
+      - SERVICE_NAME=product-service
+      - PORT=3002
+      - LOG_FILE_PATH=/var/log/app/app.log
+    ports:
+      - "${PRODUCT_SERVICE_PORT:-3002}:3002"
+    volumes:
+      - product_service_logs:/var/log/app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3002/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  product-logging-sidecar:
+    build: ./logging-sidecar
+    container_name: product-logging-sidecar
+    environment:
+      - SERVICE_NAME=product-service
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - LOG_FILE_PATH=/var/log/app/app.log
+      - LOG_AGGREGATOR_URL=${LOG_AGGREGATOR_URL:-http://log-aggregator:8080/logs}
+      - HEALTH_PORT=9200
+    volumes:
+      - product_service_logs:/var/log/app:ro
+    depends_on:
+      product-service:
+        condition: service_healthy
+      log-aggregator:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9200/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  product-metrics-sidecar:
+    build: ./metrics-sidecar
+    container_name: product-metrics-sidecar
+    environment:
+      - SERVICE_NAME=product-service
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - APP_METRICS_URL=http://product-service:3002/metrics
+      - SCRAPE_INTERVAL_SECONDS=${SCRAPE_INTERVAL_SECONDS:-15}
+      - PORT=9100
+    ports:
+      - "${PRODUCT_METRICS_SIDECAR_PORT:-9102}:9100"
+    depends_on:
+      product-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9100/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  order-service:
+    build: ./order-service
+    container_name: order-service
+    environment:
+      - SERVICE_NAME=order-service
+      - PORT=3003
+      - LOG_FILE_PATH=/var/log/app/app.log
+    ports:
+      - "${ORDER_SERVICE_PORT:-3003}:3003"
+    volumes:
+      - order_service_logs:/var/log/app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3003/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  order-logging-sidecar:
+    build: ./logging-sidecar
+    container_name: order-logging-sidecar
+    environment:
+      - SERVICE_NAME=order-service
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - LOG_FILE_PATH=/var/log/app/app.log
+      - LOG_AGGREGATOR_URL=${LOG_AGGREGATOR_URL:-http://log-aggregator:8080/logs}
+      - HEALTH_PORT=9200
+    volumes:
+      - order_service_logs:/var/log/app:ro
+    depends_on:
+      order-service:
+        condition: service_healthy
+      log-aggregator:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9200/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  order-metrics-sidecar:
+    build: ./metrics-sidecar
+    container_name: order-metrics-sidecar
+    environment:
+      - SERVICE_NAME=order-service
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - APP_METRICS_URL=http://order-service:3003/metrics
+      - SCRAPE_INTERVAL_SECONDS=${SCRAPE_INTERVAL_SECONDS:-15}
+      - PORT=9100
+    ports:
+      - "${ORDER_METRICS_SIDECAR_PORT:-9103}:9100"
+    depends_on:
+      order-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9100/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+volumes:
+  user_service_logs: {}
+  product_service_logs: {}
+  order_service_logs: {}
